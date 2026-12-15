@@ -395,6 +395,7 @@ For editor and app integrations, install the client, start FCC, then open
 - **Claude Desktop**: Install [Claude Desktop](https://claude.ai/download). Fully quit it before connecting or disconnecting, then reopen it. Disconnect returns to normal Claude sign-in.
 - **Codex in VS Code and App**: Install the [Codex extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) or Codex App.
 - **DeepSeek Harness Desktop**: Install and open the app once before connecting. Start a new session to use FCC models.
+- **ChatGPT Desktop**: Connect enables FCC's MCP endpoint, then add it in ChatGPT as a custom MCP server (ChatGPT → Plugins → Add custom MCP server) using the URL the card shows. This brings FCC's models in as tools inside ChatGPT — it does not change ChatGPT's own model. If ChatGPT cannot reach your machine, use a Secure MCP Tunnel. Availability depends on your plan and region.
 - **Claude Code in JetBrains ACP**: Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect** in FCC. Reopen the IDE, select **Claude Code (FCC)**, and start a new chat. After JetBrains updates the agent, restart FCC before starting a new chat. Requires a local IDE in its standard installation locations.
 
 Reload VS Code or restart the app/IDE after connecting. In Codex and Claude Desktop, select an FCC

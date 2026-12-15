@@ -37,6 +37,7 @@ def paths_at(root: Path) -> IntegrationPaths:
         root / "desktop",
         root / "fcc/desktop-disconnect.json",
         root / "dsh",
+        root / "fcc/chatgpt-desktop.json",
         root / "antigravity/settings.json",
         root / "fcc/antigravity-integration.json",
     )
@@ -299,6 +300,7 @@ def test_vscode_cleanup_uses_gateway_identity_without_optional_flags(
         ("desktop", "Claude Desktop"),
         ("desktop_disconnect", "Claude Desktop"),
         ("dsh", "DSH Desktop"),
+        ("chatgpt_desktop", "ChatGPT Desktop"),
     ],
 )
 @pytest.mark.parametrize("failure", [PermissionError, OSError])
@@ -319,6 +321,8 @@ def test_cleanup_fails_when_path_access_cannot_be_confirmed(
         (paths.dsh / ".credentials.yaml").write_text(
             f"version: 1\nrefs:\n  FCC_DSH_DESKTOP_API_KEY: {TOKEN}\n"
         )
+    elif field == "chatgpt_desktop":
+        blocked.write_text('{"enabled": true}\n')
     elif field == "desktop_disconnect":
         blocked.write_text(
             json.dumps(

@@ -197,6 +197,24 @@ Any client or SDK for these APIs can call FCC:
 Every FCC model works on every endpoint. If Proxy Authentication is enabled,
 use the proxy token as the client's API key.
 
+### ChatGPT Desktop (MCP tools)
+
+Connect the **ChatGPT Desktop** card in **Admin UI → Integrations**. The
+ChatGPT desktop app has no custom model gateway, so FCC's MCP endpoint is
+exposed instead: copy the URL the card shows and add it in ChatGPT under
+**Plugins → Add custom MCP server**. You then get these tools inside
+ChatGPT: `fcc_chat` (one prompt to FCC's selected model),
+`fcc_list_models`, and coding-session tools (`fcc_session_create`,
+`fcc_session_send`, `fcc_session_status` — these need Codex installed, see
+section 5).
+
+Limitations: this does **not** swap ChatGPT's underlying model; plugin
+availability depends on your ChatGPT plan, region, and interface; if
+ChatGPT cannot reach your machine you need OpenAI's Secure MCP Tunnel;
+and only add MCP servers you trust — tool content can be manipulated by
+prompt injection. Enable **Proxy Authentication** (section 4.4) before
+exposing the endpoint beyond loopback.
+
 ### Use from your phone (Discord / Telegram)
 
 1. Admin UI -> **Messaging**, add your Discord bot token or Telegram bot token.

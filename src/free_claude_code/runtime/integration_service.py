@@ -16,6 +16,7 @@ from free_claude_code.application.errors import (
 from free_claude_code.application.model_catalog import ModelCatalog, read_model_catalog
 from free_claude_code.application.readiness import InitializationWait
 from free_claude_code.config.paths import (
+    chatgpt_desktop_endpoint_path,
     claude_desktop_disconnect_path,
     codex_model_catalog_path,
 )
@@ -25,6 +26,7 @@ from free_claude_code.core.async_rwlock import AsyncReadWriteLock
 from free_claude_code.core.async_tasks import run_sync_owned
 from free_claude_code.core.json_types import JsonObject
 from free_claude_code.harnesses import (
+    chatgpt_desktop_integration,
     claude_desktop_integration,
     claude_integration,
     claude_onboarding,
@@ -80,6 +82,7 @@ class IntegrationService:
         self._dsh_update = _IntegrationUpdate()
         self._dsh_dirty = False
         self._dsh_action_revision = 0
+        self._chatgpt_update = _IntegrationUpdate()
 
     @property
     def settings(self) -> Settings:
@@ -93,6 +96,7 @@ class IntegrationService:
             "dsh-desktop": self._dsh_update,
             "codex": self._codex_update,
             "jetbrains-acp": self._jetbrains_update,
+            "chatgpt-desktop": self._chatgpt_update,
         }
 
     def snapshot(self) -> JsonObject:
@@ -320,6 +324,49 @@ class IntegrationService:
         except OSError:
             raise ApplicationUnavailableError(
                 "Could not update DSH Desktop files. Finish native configuration edits, check file permissions, and retry."
+            ) from None
+
+    async def chatgpt_desktop_status(self) -> JsonObject:
+        return await self._chatgpt_desktop("status")
+
+    async def connect_chatgpt_desktop(self) -> JsonObject:
+        return await self._chatgpt_desktop("connect")
+
+    async def disconnect_chatgpt_desktop(self) -> JsonObject:
+        return await self._chatgpt_desktop("disconnect")
+
+    async def refresh_chatgpt_desktop(self) -> JsonObject:
+        return self._start_integration_update(
+            self._chatgpt_update, partial(self._chatgpt_desktop, "refresh")
+        )
+
+    async def _chatgpt_desktop(self, action: IntegrationAction) -> JsonObject:
+        """Toggle FCC's MCP endpoint for the ChatGPT desktop app.
+
+        The app keeps no local configuration, so connecting only records the
+        choice in FCC's own state and serves /mcp; the user registers the
+        endpoint in ChatGPT's plugin UI.
+        """
+
+        def operate(url: str, token: str, ready: bool) -> JsonObject:
+            path = chatgpt_desktop_endpoint_path()
+            if action == "refresh":
+                return {
+                    "changed": chatgpt_desktop_integration.refresh_connected(path)
+                }
+            return chatgpt_desktop_integration.configure(
+                path, url, None if action == "status" else action == "connect"
+            )
+
+        try:
+            return await self._run_integration(self._chatgpt_update, action, operate)
+        except chatgpt_desktop_integration.ChatgptDesktopIntegrationError:
+            raise InvalidRequestError(
+                "Could not read the ChatGPT Desktop integration state."
+            ) from None
+        except OSError:
+            raise ApplicationUnavailableError(
+                "Could not update the ChatGPT Desktop integration state. Check file permissions and retry."
             ) from None
 
     async def _vscode_chat(self, action: IntegrationAction) -> JsonObject:

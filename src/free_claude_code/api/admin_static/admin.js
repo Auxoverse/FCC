@@ -303,6 +303,7 @@ function setActiveView(viewId, { scroll = false } = {}) {
     refreshCodexIntegration();
     refreshClaudeDesktopIntegration();
     refreshDshDesktopIntegration();
+    refreshChatgptDesktopIntegration();
   }
 }
 
@@ -1992,6 +1993,7 @@ function refreshIntegrationUpdates(previous, current) {
     ["codex", codexIntegration, refreshCodexIntegration, "codexIntegrationMessage", "Settings updated. Restart Codex."],
     ["claude-desktop", claudeDesktopIntegration, refreshClaudeDesktopIntegration, "claudeDesktopIntegrationMessage", "Settings updated. Reopen Claude Desktop."],
     ["dsh-desktop", dshDesktopIntegration, refreshDshDesktopIntegration, "dshDesktopIntegrationMessage", "DSH Desktop configuration updated."],
+    ["chatgpt-desktop", chatgptDesktopIntegration, refreshChatgptDesktopIntegration, "chatgptDesktopIntegrationMessage", "ChatGPT Desktop integration updated."],
   ]) {
     const phase = current?.[id]?.state;
     // Successful actions clear update metadata, not the last observed state.
@@ -2627,6 +2629,148 @@ dshDesktopIntegrationDialog.addEventListener("click", (event) => {
   const bounds = dshDesktopIntegrationDialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
     dshDesktopIntegrationDialog.close();
+  }
+});
+
+const chatgptDesktopIntegrationDialog = byId("chatgptDesktopIntegrationDialog");
+const chatgptDesktopIntegration = { connected: null, installed: null, mcpUrl: null, actionRevision: 0, busy: false, paths: null, update: null };
+const chatgptDesktopIntegrationPath = "/admin/api/integrations/chatgpt-desktop";
+
+function applyChatgptDesktopStatus(result) {
+  chatgptDesktopIntegration.connected = result.connected;
+  chatgptDesktopIntegration.installed = result.installed ?? chatgptDesktopIntegration.installed;
+  chatgptDesktopIntegration.mcpUrl = result.mcp_url ?? chatgptDesktopIntegration.mcpUrl;
+  chatgptDesktopIntegration.paths = result.paths ?? chatgptDesktopIntegration.paths;
+  chatgptDesktopIntegration.update = result.update ?? null;
+}
+
+function renderChatgptDesktopIntegration() {
+  const { connected, installed, mcpUrl, paths } = chatgptDesktopIntegration;
+  const updating = integrationUpdating(chatgptDesktopIntegration, "chatgpt-desktop");
+  const busy = chatgptDesktopIntegration.busy || (updating && !connected);
+  byId("retryChatgptDesktopIntegration").hidden = chatgptDesktopIntegration.update?.state !== "failed";
+  byId("retryChatgptDesktopIntegration").disabled = busy || updating;
+  const action = connected === null ? "Retry" : connected ? "Disable" : "Enable";
+  byId("openChatgptDesktopIntegration").textContent = busy ? "Loading…" : action;
+  byId("openChatgptDesktopIntegration").disabled = busy;
+  byId("openChatgptDesktopIntegration").setAttribute("aria-busy", String(busy));
+  byId("confirmChatgptDesktopIntegration").textContent = busy ? "Saving…" : action;
+  byId("confirmChatgptDesktopIntegration").disabled = busy || connected === null;
+  byId("openChatgptDesktopIntegration").className = connected && !busy ? "danger-button" : "primary-button";
+  byId("confirmChatgptDesktopIntegration").className = connected ? "danger-button" : "primary-button";
+  const badge = byId("chatgptDesktopIntegrationBadge");
+  if (installed === null || installed === undefined) {
+    badge.hidden = true;
+  } else {
+    badge.hidden = false;
+    badge.dataset.installed = String(installed);
+    badge.textContent = installed
+      ? "ChatGPT app detected on this machine."
+      : "ChatGPT desktop app not found on this machine.";
+  }
+  byId("chatgptDesktopIntegrationDescription").textContent = connected
+    ? "Disable FCC's MCP endpoint, then remove the plugin in ChatGPT to finish."
+    : "Enable FCC's MCP endpoint, then add it in ChatGPT as a custom MCP server. This adds FCC as tools inside ChatGPT; it does not change ChatGPT's model.";
+  byId("chatgptDesktopIntegrationUrl").textContent = mcpUrl ?? "";
+  byId("chatgptDesktopIntegrationPlugins").hidden = !connected || !mcpUrl;
+  byId("copyChatgptDesktopIntegration").disabled = !mcpUrl;
+  const files = byId("chatgptDesktopIntegrationFiles");
+  files.replaceChildren();
+  if (paths) {
+    Object.values(paths).forEach((path) => {
+      const item = document.createElement("li");
+      const code = document.createElement("code");
+      code.textContent = path;
+      item.appendChild(code);
+      files.appendChild(item);
+    });
+  }
+}
+
+async function refreshChatgptDesktopIntegration(retry = false, { background = false } = {}) {
+  if (!background) integrationMessage("chatgptDesktopIntegrationMessage", "");
+  const request = beginIntegrationCheck(chatgptDesktopIntegration);
+  if (!request) return;
+  renderChatgptDesktopIntegration();
+  try {
+    if (retry) await api(`${chatgptDesktopIntegrationPath}/refresh`, { method: "POST" });
+    const result = await api(chatgptDesktopIntegrationPath);
+    if (!currentIntegrationCheck(chatgptDesktopIntegration, request)) return;
+    applyChatgptDesktopStatus(result);
+    if (result.update?.state === "failed") integrationMessage("chatgptDesktopIntegrationMessage", result.update.message, true);
+    else if (byId("chatgptDesktopIntegrationMessage").classList.contains("error")) integrationMessage("chatgptDesktopIntegrationMessage", "");
+  } catch (error) {
+    if (!currentIntegrationCheck(chatgptDesktopIntegration, request)) return;
+    integrationMessage("chatgptDesktopIntegrationMessage", error.message, true);
+  } finally {
+    finishIntegrationCheck(chatgptDesktopIntegration, request, renderChatgptDesktopIntegration);
+  }
+}
+
+byId("openChatgptDesktopIntegration").addEventListener("click", () => {
+  if (chatgptDesktopIntegration.connected === null) {
+    refreshChatgptDesktopIntegration(chatgptDesktopIntegration.update?.state === "failed");
+    return;
+  }
+  integrationMessage("chatgptDesktopIntegrationDialogMessage", "");
+  chatgptDesktopIntegrationDialog.showModal();
+});
+byId("confirmChatgptDesktopIntegration").addEventListener("click", async () => {
+  if (byId("confirmChatgptDesktopIntegration").disabled) return;
+  const disconnect = chatgptDesktopIntegration.connected === true;
+  const config = state.config;
+  const actionRevision = ++chatgptDesktopIntegration.actionRevision;
+  const current = () => config === state.config && actionRevision === chatgptDesktopIntegration.actionRevision;
+  chatgptDesktopIntegration.checkRequest = null;
+  chatgptDesktopIntegration.busy = true;
+  renderChatgptDesktopIntegration();
+  integrationMessage("chatgptDesktopIntegrationDialogMessage", "");
+  integrationMessage("chatgptDesktopIntegrationMessage", "");
+  try {
+    const result = await api(`${chatgptDesktopIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, { method: "POST" });
+    if (!current()) return;
+    applyChatgptDesktopStatus(result);
+    chatgptDesktopIntegrationDialog.close();
+    integrationMessage("chatgptDesktopIntegrationMessage", result.connected
+      ? "Enabled. Add the MCP URL in ChatGPT as a custom MCP server to finish."
+      : "ChatGPT Desktop integration disabled.");
+  } catch (error) {
+    if (!current()) return;
+    try {
+      const result = await api(chatgptDesktopIntegrationPath);
+      if (!current()) return;
+      applyChatgptDesktopStatus(result);
+    } catch {
+      // Keep the last known status if the follow-up read also fails.
+    }
+    if (!current()) return;
+    integrationMessage("chatgptDesktopIntegrationDialogMessage", error.message, true);
+    integrationMessage("chatgptDesktopIntegrationMessage", error.message, true);
+  } finally {
+    if (actionRevision !== chatgptDesktopIntegration.actionRevision) return;
+    chatgptDesktopIntegration.busy = false;
+    renderChatgptDesktopIntegration();
+    if (config !== state.config) void refreshChatgptDesktopIntegration();
+  }
+});
+byId("copyChatgptDesktopIntegration").addEventListener("click", async () => {
+  const url = chatgptDesktopIntegration.mcpUrl;
+  if (!url) return;
+  integrationMessage("chatgptDesktopIntegrationDialogMessage", "");
+  try {
+    await navigator.clipboard.writeText(url);
+    integrationMessage("chatgptDesktopIntegrationDialogMessage", "MCP URL copied.");
+  } catch {
+    integrationMessage("chatgptDesktopIntegrationDialogMessage", "Could not copy. Select the URL and copy it manually.", true);
+  }
+});
+byId("retryChatgptDesktopIntegration").addEventListener("click", () => refreshChatgptDesktopIntegration(true));
+byId("closeChatgptDesktopIntegration").addEventListener("click", () => chatgptDesktopIntegrationDialog.close());
+chatgptDesktopIntegrationDialog.addEventListener("click", (event) => {
+  if (event.target !== chatgptDesktopIntegrationDialog) return;
+  const bounds = chatgptDesktopIntegrationDialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+    chatgptDesktopIntegrationDialog.close();
   }
 });
 

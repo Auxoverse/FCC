@@ -38,6 +38,7 @@ from .admin_cache import AdminNoStoreMiddleware, attach_admin_no_store
 from .admin_routes import router as admin_router
 from .code_sessions_routes import router as code_router
 from .generation_paths import generation_api
+from .mcp_routes import router as mcp_router
 from .ports import ApiServices
 from .request_errors import ordinary_application_error_response
 from .request_ids import (
@@ -67,6 +68,7 @@ def create_app(services: ApiServices) -> FastAPI:
 
     app.include_router(admin_router)
     app.include_router(code_router)
+    app.include_router(mcp_router)
     app.include_router(router)
 
     @app.exception_handler(HTTPException)

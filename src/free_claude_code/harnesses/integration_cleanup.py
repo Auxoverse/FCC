@@ -8,6 +8,7 @@ from pathlib import Path
 from free_claude_code.config.env_files import dotenv_values_from_file
 from free_claude_code.config.loader import compose_settings_snapshot
 from free_claude_code.config.paths import (
+    chatgpt_desktop_endpoint_path,
     claude_desktop_disconnect_path,
     codex_model_catalog_path,
     managed_env_path,
@@ -16,6 +17,7 @@ from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.config.settings import Settings
 from free_claude_code.harnesses import (
     antigravity,
+    chatgpt_desktop_integration,
     claude_desktop_integration,
     claude_integration,
     codex_integration,
@@ -40,6 +42,7 @@ class IntegrationPaths:
     desktop: Path
     desktop_disconnect: Path
     dsh: Path
+    chatgpt_desktop: Path
     antigravity: Path
     antigravity_state: Path
 
@@ -55,6 +58,7 @@ class IntegrationPaths:
             claude_desktop_integration.config_root(),
             claude_desktop_disconnect_path(),
             dsh_desktop_integration.config_home(),
+            chatgpt_desktop_endpoint_path(),
             antigravity.config_path(),
             antigravity.state_path(),
         )
@@ -144,6 +148,14 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
             lambda: (
                 dsh_desktop_integration.disconnect(paths.dsh)
                 if _path_exists(paths.dsh)
+                else None
+            ),
+        ),
+        (
+            "ChatGPT Desktop",
+            lambda: (
+                chatgpt_desktop_integration.disable(paths.chatgpt_desktop)
+                if _path_exists(paths.chatgpt_desktop)
                 else None
             ),
         ),

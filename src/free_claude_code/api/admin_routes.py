@@ -380,6 +380,38 @@ async def refresh_dsh_desktop(
     return await _integration_response(services.integrations.refresh_dsh_desktop)
 
 
+@router.get("/admin/api/integrations/chatgpt-desktop")
+async def chatgpt_desktop_status(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_loopback_admin(request)
+    return await _integration_response(services.integrations.chatgpt_desktop_status)
+
+
+@router.post("/admin/api/integrations/chatgpt-desktop/connect")
+async def connect_chatgpt_desktop(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_loopback_admin(request)
+    return await _integration_response(services.integrations.connect_chatgpt_desktop)
+
+
+@router.post("/admin/api/integrations/chatgpt-desktop/disconnect")
+async def disconnect_chatgpt_desktop(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_loopback_admin(request)
+    return await _integration_response(services.integrations.disconnect_chatgpt_desktop)
+
+
+@router.post("/admin/api/integrations/chatgpt-desktop/refresh")
+async def refresh_chatgpt_desktop(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_loopback_admin(request)
+    return await _integration_response(services.integrations.refresh_chatgpt_desktop)
+
+
 @router.get("/admin/api/integrations/claude-desktop")
 async def claude_desktop_status(
     request: Request, services: ApiServices = Depends(get_services)

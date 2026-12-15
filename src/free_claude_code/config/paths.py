@@ -114,6 +114,12 @@ def claude_desktop_disconnect_path() -> Path:
     return config_dir_path() / "claude-desktop-disconnect.json"
 
 
+def chatgpt_desktop_endpoint_path() -> Path:
+    """Return the ChatGPT Desktop MCP endpoint enable-flag path."""
+
+    return config_dir_path() / "integrations" / "chatgpt-desktop.json"
+
+
 def openai_auth_path() -> Path:
     """Return FCC's private ChatGPT credential file path."""
 
