@@ -1,7 +1,12 @@
 """Shared Codex provider configuration and native launch preparation."""
 
 import json
+import os
+import re
+import shutil
+import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from free_claude_code.application.model_catalog import (
     CatalogModel,
@@ -16,6 +21,10 @@ from .resources import LaunchResources
 
 PRINT_PROXY_AUTH_TOKEN_FLAG = "--print-proxy-auth-token"
 CODEX_INSTALL_HINT = "Install Codex with: npm install -g @openai/codex"
+_SYSTEM_CODEX_PATHS = (
+    Path("/opt/homebrew/bin/codex"),
+    Path("/usr/local/bin/codex"),
+)
 _STRIPPED_CODEX_ENV_KEYS = frozenset(
     {
         "OPENAI_API_KEY",
@@ -30,6 +39,75 @@ _STRIPPED_CODEX_ENV_KEYS = frozenset(
         "CODEX_THREAD_ID",
     }
 )
+
+
+def _executable_file(path: Path) -> bool:
+    return path.is_file() and (os.name == "nt" or os.access(path, os.X_OK))
+
+
+def _nvm_codex_candidates(home: Path) -> list[Path]:
+    root = Path(os.environ.get("NVM_DIR") or home / ".nvm")
+    versions_root = root / "versions" / "node"
+    try:
+        versions = list(versions_root.iterdir())
+    except OSError:
+        return []
+    parsed: list[tuple[tuple[int, int, int], Path]] = []
+    for directory in versions:
+        match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", directory.name)
+        if match is not None:
+            version = (int(match[1]), int(match[2]), int(match[3]))
+            parsed.append((version, directory / "bin/codex"))
+    parsed.sort(key=lambda item: item[0], reverse=True)
+    return [candidate for _, candidate in parsed]
+
+
+def resolve_codex_binary(binary: str | None = None) -> str | None:
+    """Resolve an explicit, PATH-provided, or user-local Codex executable."""
+
+    if binary:
+        return binary
+    if found := shutil.which("codex"):
+        return found
+    home = Path.home()
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local"
+        candidates = [
+            Path(local) / "Programs/OpenAI/Codex/bin/codex.cmd",
+            Path(local) / "Programs/OpenAI/Codex/bin/codex.exe",
+        ]
+    else:
+        candidates = [
+            home / ".local/bin/codex",
+            home / ".codex/bin/codex",
+            *_SYSTEM_CODEX_PATHS,
+            *_nvm_codex_candidates(home),
+        ]
+    for candidate in candidates:
+        if _executable_file(candidate):
+            return str(candidate)
+    return None
+
+
+def codex_process_environment(
+    binary_path: str, base_env: Mapping[str, str]
+) -> dict[str, str]:
+    """Expose Codex and its neighboring FCC command to the child process."""
+
+    env = dict(base_env)
+    binary = Path(binary_path)
+    if not binary.is_absolute():
+        return env
+    entries: list[str] = []
+    for directory in (binary.parent, Path(sys.executable).parent):
+        value = str(directory)
+        if value not in entries:
+            entries.append(value)
+    existing = env.get("PATH", "")
+    if existing:
+        entries.append(existing)
+    env["PATH"] = os.pathsep.join(entries)
+    return env
 
 
 def codex_config_values(
@@ -88,7 +166,7 @@ def prepare_codex_launch(
             *args,
         ],
         client_environment(
-            base_env,
+            codex_process_environment(binary_path, base_env),
             proxy_root_url=proxy_root_url,
             remove_keys=tuple(_STRIPPED_CODEX_ENV_KEYS),
             remove_prefixes=("OPENAI_",),

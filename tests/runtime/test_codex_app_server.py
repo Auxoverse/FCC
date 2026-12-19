@@ -27,6 +27,8 @@ from free_claude_code.config.paths import launcher_temp_dir_path
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.gateway_model_ids import no_thinking_gateway_model_id
 from free_claude_code.core.json_types import JsonObject, load_json_value
+from free_claude_code.harnesses import codex as codex_harness
+from free_claude_code.runtime import codex_app_server as runtime_codex
 from free_claude_code.runtime.code_sessions_sqlite import SQLiteCodeStore
 from free_claude_code.runtime.codex_app_server import (
     CodexAppServer,
@@ -734,4 +736,51 @@ async def test_turn_start_resets_sticky_effort_and_preserves_client_identity(
         request["clientUserMessageId"] == "operation"
         and request["model"] == "native-slug"
         for request in requests
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(os.name == "nt", reason="POSIX nvm layout")
+async def test_factory_discovers_nvm_codex_and_exposes_runtime_dirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, factory_runtime: MagicMock
+) -> None:
+    home = tmp_path / "home"
+    binary = home / ".nvm/versions/node/v26.7.0/bin/codex"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    binary.chmod(0o755)
+    fcc_bin = tmp_path / "fcc/bin"
+
+    def no_codex(name: str) -> None:
+        return None
+
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.setattr(codex_harness.shutil, "which", no_codex)
+    monkeypatch.setattr(codex_harness, "_SYSTEM_CODEX_PATHS", ())
+    monkeypatch.delenv("NVM_DIR", raising=False)
+    monkeypatch.setattr(codex_harness.sys, "executable", str(fcc_bin / "python"))
+    commands: list[list[str]] = []
+    environments: list[dict[str, str]] = []
+
+    class FakeConnection:
+        def __init__(
+            self, command: list[str], env: dict[str, str], cwd: str, sink: object
+        ) -> None:
+            commands.append(command)
+            environments.append(env)
+
+        async def start(self) -> None:
+            pass
+
+    monkeypatch.setattr(runtime_codex, "CodexAppServer", FakeConnection)
+    factory = runtime_codex.CodexHarnessFactory(
+        factory_runtime, env={"PATH": os.pathsep.join(("/usr/bin", "/bin"))}
+    )
+    assert factory.availability() == (True, None)
+    selection = await factory.prepare("open_router/selected", None, "config")
+    assert selection.binary_path == str(binary)
+    await factory.open_history(str(tmp_path), AsyncMock())
+    assert commands[0][0] == str(binary)
+    assert environments[0]["PATH"] == os.pathsep.join(
+        (str(binary.parent), str(fcc_bin), "/usr/bin", "/bin")
     )

@@ -29,23 +29,25 @@ class ChatgptDesktopIntegrationError(ValueError):
     """The local endpoint state cannot be read or written safely."""
 
 
+_SYSTEM_APPLICATIONS = Path("/Applications")
+
+
 def installed() -> bool:
     """Report whether the ChatGPT desktop app exists for this user."""
 
     home = Path.home()
     if sys.platform == "darwin":
-        candidates = (home / "Library" / "Application Support" / "com.openai.chat",)
-    elif sys.platform == "win32":
-        roaming = os.environ.get("APPDATA") or home / "AppData" / "Roaming"
-        local = os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local"
         candidates = (
-            Path(roaming) / "com.openai.chat",
-            Path(local) / "Programs" / "ChatGPT",
+            _SYSTEM_APPLICATIONS / "ChatGPT.app" / "Contents/MacOS/ChatGPT",
+            home / "Applications" / "ChatGPT.app" / "Contents/MacOS/ChatGPT",
         )
+    elif sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local"
+        candidates = (Path(local) / "Programs" / "ChatGPT" / "ChatGPT.exe",)
     else:
         # OpenAI ships no official ChatGPT desktop app for other platforms.
         return False
-    return any(candidate.is_dir() for candidate in candidates)
+    return any(candidate.is_file() for candidate in candidates)
 
 
 def _read_state(path: Path) -> JsonObject | None:

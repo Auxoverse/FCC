@@ -107,3 +107,48 @@ def test_non_object_state_is_refused(tmp_path: Path) -> None:
     path.write_text("[]", encoding="utf-8")
     with pytest.raises(desktop.ChatgptDesktopIntegrationError):
         desktop.is_enabled(path)
+
+
+def _create_file(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("", encoding="utf-8")
+
+
+def test_macos_application_support_data_alone_is_not_chatgpt_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(desktop, "_SYSTEM_APPLICATIONS", tmp_path / "Applications")
+    (
+        tmp_path / "Library/Application Support/com.openai.chat/app_pairing_extensions"
+    ).mkdir(parents=True)
+    assert desktop.installed() is False
+
+
+@pytest.mark.parametrize("location", ["system", "user"])
+def test_macos_chatgpt_app_bundle_counts_as_installed(
+    location: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    system_apps = tmp_path / "SystemApplications"
+    user_apps = tmp_path / "Applications"
+    monkeypatch.setattr(desktop, "_SYSTEM_APPLICATIONS", system_apps)
+    target = system_apps if location == "system" else user_apps
+    _create_file(target / "ChatGPT.app/Contents/MacOS/ChatGPT")
+    assert desktop.installed() is True
+
+
+def test_windows_roaming_data_alone_is_not_chatgpt_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    local = tmp_path / "local"
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    (tmp_path / "roaming/com.openai.chat").mkdir(parents=True)
+    assert desktop.installed() is False
+    _create_file(local / "Programs/ChatGPT/ChatGPT.exe")
+    assert desktop.installed() is True

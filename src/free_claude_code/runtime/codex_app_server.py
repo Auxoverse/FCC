@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
 import signal
 import subprocess
 import uuid
@@ -31,7 +30,12 @@ from free_claude_code.config.model_refs import split_provider_model_ref
 from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.core.json_types import JsonObject, load_json_value
 from free_claude_code.core.version import package_version
-from free_claude_code.harnesses.codex import CODEX_INSTALL_HINT, prepare_codex_launch
+from free_claude_code.harnesses.codex import (
+    CODEX_INSTALL_HINT,
+    codex_process_environment,
+    prepare_codex_launch,
+    resolve_codex_binary,
+)
 from free_claude_code.harnesses.codex_model_catalog import (
     CodexModel,
     codex_model_entry,
@@ -638,7 +642,7 @@ class CodexHarnessFactory:
         self._runtime, self._binary, self._env = runtime, binary, env
 
     def availability(self) -> tuple[bool, str | None]:
-        if self._binary or shutil.which("codex"):
+        if resolve_codex_binary(self._binary):
             return True, None
         return False, "Codex is not installed. " + CODEX_INSTALL_HINT
 
@@ -655,7 +659,7 @@ class CodexHarnessFactory:
     async def prepare(
         self, model: str, reasoning_effort: str | None, mode: CodeMode
     ) -> _CodexSelection:
-        binary = self._binary or shutil.which("codex")
+        binary = resolve_codex_binary(self._binary)
         if binary is None:
             raise CodeUnavailableError("Codex is not installed. " + CODEX_INSTALL_HINT)
         snapshot = await self._runtime.wait_for_model_catalog(model)
@@ -700,7 +704,7 @@ class CodexHarnessFactory:
         )
 
     async def open_history(self, cwd: str, sink: EventSink) -> CodexAppServer:
-        binary = self._binary or shutil.which("codex")
+        binary = resolve_codex_binary(self._binary)
         if binary is None:
             raise CodeUnavailableError(
                 "Codex is needed to remove its native conversation. "
@@ -708,7 +712,9 @@ class CodexHarnessFactory:
             )
         connection = CodexAppServer(
             [binary, "app-server"],
-            dict(self._env if self._env is not None else os.environ),
+            codex_process_environment(
+                binary, self._env if self._env is not None else os.environ
+            ),
             cwd,
             sink,
         )

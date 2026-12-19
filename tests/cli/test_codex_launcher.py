@@ -1,11 +1,14 @@
 """Codex's CLI catalog and external credential integration."""
 
+import os
+import sys
 import tomllib
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from free_claude_code.cli.launchers import codex, runner
+from free_claude_code.cli.launchers import codex, common, runner
 from tests.cli.conftest import LaunchCapture
 from tests.cli.test_launcher_workflow import launch
 
@@ -65,3 +68,24 @@ def test_codex_scrubs_parent_task_identity_and_preserves_native_home(
     assert env["CODEX_HOME"] == "native-codex-home"
     assert "CODEX_THREAD_ID" not in env
     assert not any(key.startswith("OPENAI_") for key in env)
+
+
+def test_codex_launch_exposes_absolute_binary_and_fcc_command_dirs(
+    tmp_path: Path, launch_capture: LaunchCapture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "nvm/bin/codex"
+
+    def which(name: str) -> str:
+        return str(binary) if name == "codex" else name
+
+    monkeypatch.setattr(common.shutil, "which", which)
+    inherited_path = os.pathsep.join(("/usr/bin", "/bin"))
+    monkeypatch.setenv("PATH", inherited_path)
+    launch("codex", [])
+    entries = launch_capture.environments[0]["PATH"].split(os.pathsep)
+    assert entries[:4] == [
+        str(binary.parent),
+        str(Path(sys.executable).parent),
+        "/usr/bin",
+        "/bin",
+    ]
